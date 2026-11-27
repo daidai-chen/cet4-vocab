@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, RotateCcw, Scissors } from 'lucide-react';
 import { FlashCard } from '../components/FlashCard';
 import { RatingBar } from '../components/RatingBar';
@@ -7,7 +7,7 @@ import {
   getRatingPreviews,
   reinsertAfterAgain,
 } from '../core/srs';
-import { speakText, stopSpeech } from '../services/speech';
+import { preloadTexts, speakText, stopSpeech } from '../services/speech';
 import type {
   DeckType,
   ReviewRating,
@@ -71,6 +71,33 @@ export function StudyPage({
 
   const currentWord = queue[0];
   const currentProgress = currentWord ? progressMap[currentWord.id] : undefined;
+
+  // 进入背词或切换卡片时，在后台静默预加载接下来 3 张卡片的单词，以及当前卡片的英文例句
+  const preloadKey = queue
+    .slice(0, 4)
+    .map((item) => item.id)
+    .join('|');
+  useEffect(() => {
+    if (queue.length === 0) return;
+    const textsToPreload: string[] = [];
+    // 当前卡片的英文例句（最多 2 条）
+    const currentExamples = queue[0]?.examples.slice(0, 2) ?? [];
+    for (const ex of currentExamples) {
+      if (ex.en.trim()) {
+        textsToPreload.push(ex.en);
+      }
+    }
+    // 接下来 3 张卡片的单词
+    for (const nextCard of queue.slice(1, 4)) {
+      if (nextCard.word.trim()) {
+        textsToPreload.push(nextCard.word);
+      }
+    }
+    if (textsToPreload.length > 0) {
+      preloadTexts(textsToPreload, settings.preferredAccent);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preloadKey, settings.preferredAccent]);
 
   const previews = useMemo(() => {
     if (!currentWord) {
@@ -337,8 +364,12 @@ export function StudyPage({
             word={currentWord}
             flipped={flipped}
             onFlip={() => setFlipped(true)}
-            onSpeakWord={() => speakText(currentWord.word, settings)}
-            onSpeakExample={(sentence) => speakText(sentence, settings)}
+            onSpeakWord={(onEnd) =>
+              speakText(currentWord.word, { ...settings, onEnd })
+            }
+            onSpeakExample={(sentence, onEnd) =>
+              speakText(sentence, { ...settings, onEnd })
+            }
           />
           <RatingBar
             mode={mode}

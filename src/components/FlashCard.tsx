@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import type { WordItem } from '../types/vocab';
 
@@ -5,8 +6,8 @@ interface FlashCardProps {
   word: WordItem;
   flipped: boolean;
   onFlip: () => void;
-  onSpeakWord: () => void;
-  onSpeakExample: (sentence: string) => void;
+  onSpeakWord: (onEnd?: () => void) => void;
+  onSpeakExample: (sentence: string, onEnd?: () => void) => void;
 }
 
 export function FlashCard({
@@ -16,8 +17,39 @@ export function FlashCard({
   onSpeakWord,
   onSpeakExample,
 }: FlashCardProps) {
+  const [playingWord, setPlayingWord] = useState(false);
+  const [playingExampleIdx, setPlayingExampleIdx] = useState<number | null>(
+    null,
+  );
+
+  // 切换卡片或翻面时清理局部播放高亮态
+  useEffect(() => {
+    setPlayingWord(false);
+    setPlayingExampleIdx(null);
+  }, [word.id, flipped]);
+
   const examplesToShow = word.examples.slice(0, 2);
   const hasContext = Boolean(word.source.trim() || word.note.trim());
+
+  const handleWordSpeakClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPlayingExampleIdx(null);
+    setPlayingWord(true);
+    onSpeakWord(() => setPlayingWord(false));
+  };
+
+  const handleExampleSpeakClick = (
+    e: React.MouseEvent,
+    sentence: string,
+    idx: number,
+  ) => {
+    e.stopPropagation();
+    setPlayingWord(false);
+    setPlayingExampleIdx(idx);
+    onSpeakExample(sentence, () => {
+      setPlayingExampleIdx((current) => (current === idx ? null : current));
+    });
+  };
 
   if (!flipped) {
     return (
@@ -56,14 +88,17 @@ export function FlashCard({
         <button
           type="button"
           aria-label="朗读单词"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSpeakWord();
-          }}
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-indigo-50 px-5 py-2.5 text-sm font-medium text-indigo-600 transition-colors active:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:active:bg-indigo-900/80 select-none touch-manipulation"
+          onClick={handleWordSpeakClick}
+          className={`mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-colors select-none touch-manipulation ${
+            playingWord
+              ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+              : 'bg-indigo-50 text-indigo-600 active:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:active:bg-indigo-900/80'
+          }`}
         >
-          <Volume2 className="h-5 w-5" />
-          <span>重读一遍</span>
+          <Volume2
+            className={`h-5 w-5 ${playingWord ? 'animate-pulse' : ''}`}
+          />
+          <span>{playingWord ? '朗读中...' : '重读一遍'}</span>
         </button>
 
         <p className="mt-10 text-xs text-slate-400 dark:text-slate-500">
@@ -90,10 +125,16 @@ export function FlashCard({
         <button
           type="button"
           aria-label="朗读单词"
-          onClick={onSpeakWord}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 transition-colors active:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:active:bg-indigo-900/80 select-none touch-manipulation"
+          onClick={handleWordSpeakClick}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors select-none touch-manipulation ${
+            playingWord
+              ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+              : 'bg-indigo-50 text-indigo-600 active:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:active:bg-indigo-900/80'
+          }`}
         >
-          <Volume2 className="h-5 w-5" />
+          <Volume2
+            className={`h-5 w-5 ${playingWord ? 'animate-pulse' : ''}`}
+          />
         </button>
       </div>
 
@@ -128,26 +169,51 @@ export function FlashCard({
               点击英文可朗读
             </span>
           </div>
-          {examplesToShow.map((example, idx) => (
-            <div
-              key={idx}
-              className="rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-800/60"
-            >
-              <button
-                type="button"
-                onClick={() => onSpeakExample(example.en)}
-                className="flex w-full items-start gap-2 text-left text-[15px] leading-relaxed text-slate-800 active:text-indigo-600 dark:text-slate-100 dark:active:text-indigo-300 select-none touch-manipulation"
+          {examplesToShow.map((example, idx) => {
+            const isPlaying = playingExampleIdx === idx;
+            return (
+              <div
+                key={idx}
+                className={`rounded-2xl p-3.5 transition-colors ${
+                  isPlaying
+                    ? 'bg-indigo-50/80 ring-1 ring-indigo-300/80 dark:bg-indigo-950/40 dark:ring-indigo-700/70'
+                    : 'bg-slate-50 dark:bg-slate-800/60'
+                }`}
               >
-                <Volume2 className="mt-1 h-4 w-4 shrink-0 text-indigo-500/80 dark:text-indigo-400/80" />
-                <span>{example.en}</span>
-              </button>
-              {example.cn ? (
-                <p className="mt-1.5 pl-6 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {example.cn}
-                </p>
-              ) : null}
-            </div>
-          ))}
+                <button
+                  type="button"
+                  aria-label="朗读例句"
+                  onClick={(e) => handleExampleSpeakClick(e, example.en, idx)}
+                  className="flex w-full items-start gap-2.5 text-left text-[15px] leading-relaxed text-slate-800 active:text-indigo-600 dark:text-slate-100 dark:active:text-indigo-300 select-none touch-manipulation"
+                >
+                  <span
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all ${
+                      isPlaying
+                        ? 'scale-105 bg-indigo-600 text-white dark:bg-indigo-500'
+                        : 'bg-indigo-100/70 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300'
+                    }`}
+                  >
+                    <Volume2
+                      className={`h-3.5 w-3.5 ${isPlaying ? 'animate-pulse' : ''}`}
+                    />
+                  </span>
+                  <span className="flex-1">
+                    {example.en}
+                    {isPlaying ? (
+                      <span className="ml-2 inline-block align-middle text-[11px] font-medium text-indigo-600 dark:text-indigo-300">
+                        朗读中...
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+                {example.cn ? (
+                  <p className="mt-1.5 pl-8 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {example.cn}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       ) : null}
 
