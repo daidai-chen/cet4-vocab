@@ -119,7 +119,7 @@ export function DecksPage({
   };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-lg flex-col px-4 pb-28 pt-4 safe-top">
+    <div className="mx-auto flex min-h-full max-w-lg flex-col px-4 pb-28 pt-[calc(env(safe-area-inset-top)+28px)]">
       <header className="mb-3 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">

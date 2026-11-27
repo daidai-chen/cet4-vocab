@@ -44,7 +44,7 @@ export default defineConfig({
         name: '四级与兴趣双词库',
         short_name: '背单词',
         description: '个人四级与兴趣双词库移动端背单词 PWA',
-        theme_color: '#0f172a',
+        theme_color: '#020617',
         background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait',

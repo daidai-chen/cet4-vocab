@@ -141,7 +141,7 @@ export function HomePage({
   };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-lg flex-col px-4 pb-28 pt-4 safe-top">
+    <div className="mx-auto flex min-h-full max-w-lg flex-col px-4 pb-28 pt-[calc(env(safe-area-inset-top)+28px)]">
       {/* 顶部标题与词库切换胶囊 */}
       <header className="mb-4">
         <div className="mb-3 flex items-center justify-between">

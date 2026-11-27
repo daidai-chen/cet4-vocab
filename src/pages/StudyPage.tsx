@@ -256,7 +256,7 @@ export function StudyPage({
   };
 
   return (
-    <div className="mx-auto flex h-[100dvh] max-w-lg flex-col bg-slate-50 px-4 pb-3 pt-2 dark:bg-slate-950 safe-top">
+    <div className="mx-auto flex h-[100dvh] max-w-lg flex-col bg-slate-50 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+24px)] dark:bg-slate-950">
       {/* 顶部状态栏：返回 + 进度 + 撤销 + 斩词 */}
       <header className="mb-3 flex items-center justify-between gap-2">
         <button
