@@ -18,6 +18,7 @@ import {
   type TabKey,
   type UserSettings,
   type WordItem,
+  type WordMeaning,
   type WordProgress,
 } from './types/vocab';
 
@@ -49,6 +50,9 @@ export default function App() {
   const [progressMap, setProgressMap] = useState<Record<string, WordProgress>>(
     {},
   );
+  const [customMeanings, setCustomMeanings] = useState<
+    Record<string, WordMeaning[]>
+  >({});
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [meta, setMeta] = useState<AppMeta>({ initialized: false });
 
@@ -75,6 +79,7 @@ export default function App() {
       setSettings(backupData.settings);
       setInterestWords(backupData.interestWords);
       setProgressMap(backupData.progressMap);
+      setCustomMeanings(backupData.customMeanings ?? {});
       setMeta(loadedMeta);
       setCet4Words(cet4Result.words);
       setIsFallbackCet4(cet4Result.isFallback);
@@ -155,6 +160,22 @@ export default function App() {
     [],
   );
 
+  const handleSaveCustomMeanings = useCallback(
+    (wordId: string, meanings: WordMeaning[] | undefined) => {
+      setCustomMeanings((prev) => {
+        const next = { ...prev };
+        if (!meanings || meanings.length === 0) {
+          delete next[wordId];
+        } else {
+          next[wordId] = meanings;
+        }
+        void storage.saveCustomMeanings(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const handleSaveInterestWord = useCallback((word: WordItem) => {
     setInterestWords((prev) => {
       const idx = prev.findIndex((item) => item.id === word.id);
@@ -178,6 +199,13 @@ export default function App() {
       const next = { ...prev };
       delete next[wordId];
       void storage.saveProgress(next);
+      return next;
+    });
+    setCustomMeanings((prev) => {
+      if (!(wordId in prev)) return prev;
+      const next = { ...prev };
+      delete next[wordId];
+      void storage.saveCustomMeanings(next);
       return next;
     });
   }, []);
@@ -217,6 +245,7 @@ export default function App() {
     setSettings(data.settings);
     setInterestWords(data.interestWords);
     setProgressMap(data.progressMap);
+    setCustomMeanings(data.customMeanings ?? {});
   }, []);
 
   if (loading) {
@@ -237,9 +266,11 @@ export default function App() {
         initialQueue={activeSession.queue}
         initialReservePool={activeSession.reservePool}
         progressMap={progressMap}
+        customMeanings={customMeanings}
         settings={settings}
         today={today}
         onUpdateProgress={handleUpdateProgress}
+        onSaveCustomMeanings={handleSaveCustomMeanings}
         onExit={() => setActiveSession(null)}
       />
     );
@@ -270,6 +301,7 @@ export default function App() {
           onChangeDeck={setActiveDeck}
           decks={decks}
           progressMap={progressMap}
+          customMeanings={customMeanings}
           settings={settings}
           onOpenAddInterest={() => {
             setEditingInterestWord(null);
@@ -289,6 +321,7 @@ export default function App() {
           settings={settings}
           interestWords={interestWords}
           progressMap={progressMap}
+          customMeanings={customMeanings}
           cet4Count={cet4Words.length}
           isFallbackCet4={isFallbackCet4}
           meta={meta}

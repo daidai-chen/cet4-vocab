@@ -14,6 +14,7 @@ import type {
   AppMeta,
   UserSettings,
   WordItem,
+  WordMeaning,
   WordProgress,
 } from '../types/vocab';
 
@@ -21,6 +22,7 @@ interface SettingsPageProps {
   settings: UserSettings;
   interestWords: WordItem[];
   progressMap: Record<string, WordProgress>;
+  customMeanings: Record<string, WordMeaning[]>;
   cet4Count: number;
   isFallbackCet4: boolean;
   meta: AppMeta;
@@ -50,6 +52,7 @@ export function SettingsPage({
   settings,
   interestWords,
   progressMap,
+  customMeanings,
   cet4Count,
   isFallbackCet4,
   meta,
@@ -66,6 +69,7 @@ export function SettingsPage({
   } | null>(null);
 
   const progressCount = Object.keys(progressMap).length;
+  const customMeaningsCount = Object.keys(customMeanings).length;
   const daysSinceLastExport = meta.lastExportedAt
     ? Math.floor(
         (Date.now() - new Date(meta.lastExportedAt).getTime()) /
@@ -84,6 +88,7 @@ export function SettingsPage({
       settings,
       interestWords,
       progressMap,
+      customMeanings,
     };
 
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -186,6 +191,7 @@ export function SettingsPage({
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           当前本地数据：{progressCount} 条学习进度 · {interestWords.length} 条兴趣词
+          {customMeaningsCount > 0 ? ` · ${customMeaningsCount} 条自定义释义` : ''}
         </p>
         <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
           上次备份时间：{formatDateTime(meta.lastExportedAt)}
@@ -354,7 +360,10 @@ export function SettingsPage({
               type="button"
               disabled={!isSpeechSupported()}
               onClick={() =>
-                speakText('Lock in and stay consistent every day.', settings)
+                speakText('Lock in and stay consistent every day.', {
+                  ...settings,
+                  isExample: true,
+                })
               }
               className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-600 active:bg-indigo-100 disabled:opacity-50 dark:bg-indigo-950/60 dark:text-indigo-300 select-none touch-manipulation"
             >

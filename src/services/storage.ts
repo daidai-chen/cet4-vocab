@@ -4,6 +4,7 @@ import {
   type AppMeta,
   type UserSettings,
   type WordItem,
+  type WordMeaning,
   type WordProgress,
 } from '../types/vocab';
 
@@ -12,6 +13,7 @@ const KEYS = {
   settings: `${STORAGE_PREFIX}settings`,
   interestWords: `${STORAGE_PREFIX}interest_words`,
   progressMap: `${STORAGE_PREFIX}progress_map`,
+  customMeanings: `${STORAGE_PREFIX}custom_meanings`,
   meta: `${STORAGE_PREFIX}meta`,
 } as const;
 
@@ -74,6 +76,9 @@ export interface StorageAdapter {
   saveProgress(progressMap: Record<string, WordProgress>): Promise<void>;
   saveInterestWords(words: WordItem[]): Promise<void>;
   saveSettings(settings: UserSettings): Promise<void>;
+  saveCustomMeanings(
+    customMeanings: Record<string, WordMeaning[]>,
+  ): Promise<void>;
   importBackupData(data: AppBackupData): Promise<void>;
   loadMeta(): Promise<AppMeta>;
   saveMeta(meta: AppMeta): Promise<void>;
@@ -137,6 +142,29 @@ function normalizeSettings(raw: Partial<UserSettings> | undefined): UserSettings
   };
 }
 
+function normalizeCustomMeanings(
+  raw: unknown,
+): Record<string, WordMeaning[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, WordMeaning[]> = {};
+  for (const [wordId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!wordId || !Array.isArray(value)) continue;
+    const meanings = value
+      .filter((m): m is Record<string, unknown> => !!m && typeof m === 'object')
+      .map((m) => ({
+        pos: typeof m.pos === 'string' ? m.pos.trim() : '',
+        cn: typeof m.cn === 'string' ? m.cn.trim() : '',
+      }))
+      .filter((m) => m.cn.length > 0);
+    if (meanings.length > 0) {
+      result[wordId] = meanings;
+    }
+  }
+  return result;
+}
+
 class LocalStorageAdapter implements StorageAdapter {
   async loadMeta(): Promise<AppMeta> {
     return safeParseJson<AppMeta>(safeGetItem(KEYS.meta), {
@@ -186,12 +214,19 @@ class LocalStorageAdapter implements StorageAdapter {
         ? rawProgress
         : {};
 
+    const rawCustomMeanings = safeParseJson<unknown>(
+      safeGetItem(KEYS.customMeanings),
+      {},
+    );
+    const customMeanings = normalizeCustomMeanings(rawCustomMeanings);
+
     return {
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       settings,
       interestWords,
       progressMap,
+      customMeanings,
     };
   }
 
@@ -207,11 +242,24 @@ class LocalStorageAdapter implements StorageAdapter {
     safeSetItem(KEYS.settings, JSON.stringify(normalizeSettings(settings)));
   }
 
+  async saveCustomMeanings(
+    customMeanings: Record<string, WordMeaning[]>,
+  ): Promise<void> {
+    safeSetItem(
+      KEYS.customMeanings,
+      JSON.stringify(normalizeCustomMeanings(customMeanings)),
+    );
+  }
+
   async importBackupData(data: AppBackupData): Promise<void> {
     const normalizedSettings = normalizeSettings(data.settings);
+    const normalizedCustomMeanings = normalizeCustomMeanings(
+      data.customMeanings,
+    );
     safeSetItem(KEYS.settings, JSON.stringify(normalizedSettings));
     safeSetItem(KEYS.interestWords, JSON.stringify(data.interestWords));
     safeSetItem(KEYS.progressMap, JSON.stringify(data.progressMap));
+    safeSetItem(KEYS.customMeanings, JSON.stringify(normalizedCustomMeanings));
     const meta = await this.loadMeta();
     await this.saveMeta({ ...meta, initialized: true });
   }
@@ -316,6 +364,20 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
     };
   }
 
+  if (
+    obj.customMeanings !== undefined &&
+    (obj.customMeanings === null ||
+      typeof obj.customMeanings !== 'object' ||
+      Array.isArray(obj.customMeanings))
+  ) {
+    return {
+      valid: false,
+      error: '备份文件的 customMeanings 字段格式无效。',
+    };
+  }
+
+  const customMeanings = normalizeCustomMeanings(obj.customMeanings);
+
   return {
     valid: true,
     data: {
@@ -327,6 +389,7 @@ export function validateBackupData(raw: unknown): BackupValidationResult {
       settings: normalizeSettings(obj.settings as Partial<UserSettings>),
       interestWords,
       progressMap,
+      customMeanings,
     },
   };
 }

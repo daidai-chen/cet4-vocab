@@ -26,7 +26,9 @@ export type SpeechOptions = Pick<
   UserSettings,
   'speechRate' | 'preferredAccent'
 > & {
-  /** 为 true 时跳过在线有道音频，直接在同步点击手势中走系统 Web Speech（用于英文例句） */
+  /** 为 true 时走百度语音在线接口（单例 HTML5 Audio，兼容 iPhone 静音模式） */
+  isExample?: boolean;
+  /** 为 true 时跳过在线音频，直接在同步点击手势中走系统 Web Speech */
   preferNative?: boolean;
   onEnd?: () => void;
 };
@@ -99,6 +101,52 @@ export function buildYoudaoVoiceUrl(
 ): string {
   const type = accent === 'en-GB' ? 1 : 2;
   return `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text)}&type=${type}&le=eng`;
+}
+
+export function buildBaiduVoiceUrl(
+  chunk: string,
+  accent: 'en-US' | 'en-GB',
+): string {
+  const lan = accent === 'en-GB' ? 'uk' : 'en';
+  return `https://fanyi.baidu.com/gettts?lan=${lan}&text=${encodeURIComponent(chunk)}&spd=3&source=web`;
+}
+
+/**
+ * 将较长英文例句按标点/空白切分为不超过 maxLen 的分段，避免单次 TTS 请求超长截断。
+ */
+export function splitSpeechChunks(text: string, maxLen = 180): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  if (trimmed.length <= maxLen) return [trimmed];
+
+  const chunks: string[] = [];
+  let remaining = trimmed;
+
+  while (remaining.length > maxLen) {
+    const slice = remaining.slice(0, maxLen + 1);
+    let splitIdx = -1;
+    // 优先在句末/分句标点处断开
+    for (let i = slice.length - 1; i >= Math.floor(maxLen * 0.4); i -= 1) {
+      if (/[.!?;,]/.test(slice[i]) && (i === slice.length - 1 || slice[i + 1] === ' ')) {
+        splitIdx = i + 1;
+        break;
+      }
+    }
+    // 其次在词边界空格处断开
+    if (splitIdx === -1) {
+      const lastSpace = slice.lastIndexOf(' ');
+      splitIdx = lastSpace > 0 ? lastSpace : maxLen;
+    }
+
+    const part = remaining.slice(0, splitIdx).trim();
+    if (part) chunks.push(part);
+    remaining = remaining.slice(splitIdx).trim();
+  }
+
+  if (remaining) {
+    chunks.push(remaining);
+  }
+  return chunks;
 }
 
 function refreshVoices(): SpeechSynthesisVoice[] {
@@ -278,9 +326,9 @@ function speakWithWebSpeech(
 
 /**
  * 单词与例句分流朗读（均在用户 onClick 同步回调内直接触发，彻底避开 iOS 异步拦截）：
- * - 例句（preferNative: true）：直接同步走 Web Speech API 本地语音，点击即读。
  * - 单词/短语（在线）：复用单例 HTML5 Audio 播放有道发音，走媒体通道兼容 iPhone 物理静音键。
- * - 离线（navigator.onLine === false）或无 Audio 时：同步走 Web Speech API。
+ * - 英文例句（在线，isExample: true）：复用单例 HTML5 Audio 走百度语音接口分段播报，同样兼容 iPhone 静音模式。
+ * - 离线（navigator.onLine === false）或无 Audio 时：同步回退系统 Web Speech API。
  */
 export function speakText(text: string, options: SpeechOptions): void {
   const cleaned = sanitizeSpeechText(text);
@@ -296,7 +344,7 @@ export function speakText(text: string, options: SpeechOptions): void {
   const isOffline =
     typeof navigator !== 'undefined' && navigator.onLine === false;
 
-  // 例句或离线场景：同步直走系统 Web Speech API
+  // 显式指定原生或离线场景：同步直走系统 Web Speech API
   if (options.preferNative || isOffline) {
     stopSharedAudio();
     speakWithWebSpeech(cleaned, options, currentSeq);
@@ -309,7 +357,7 @@ export function speakText(text: string, options: SpeechOptions): void {
     return;
   }
 
-  // 在线单词：停止可能残留的系统朗读，走单例 HTML5 Audio（绝不在异步失败回调中再调 speechSynthesis）
+  // 在线音频：停止可能残留的系统朗读，走单例 HTML5 Audio（绝不在异步失败回调中再调 speechSynthesis）
   stopWebSpeech();
 
   const finishAudio = () => {
@@ -318,27 +366,49 @@ export function speakText(text: string, options: SpeechOptions): void {
     flushActiveOnEnd();
   };
 
-  try {
-    const rate = clampRate(options.speechRate);
-    const url = buildYoudaoVoiceUrl(cleaned, options.preferredAccent);
+  const rate = clampRate(options.speechRate);
+  const urls = options.isExample
+    ? splitSpeechChunks(cleaned).map((chunk) =>
+        buildBaiduVoiceUrl(chunk, options.preferredAccent),
+      )
+    : [buildYoudaoVoiceUrl(cleaned, options.preferredAccent)];
 
-    clearAudioHandlers(audio);
-    audio.pause();
-    audio.src = url;
-    audio.defaultPlaybackRate = rate;
-    audio.playbackRate = rate;
-    audio.onended = finishAudio;
-    audio.onerror = finishAudio;
-
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        finishAudio();
-      });
-    }
-  } catch {
+  if (urls.length === 0) {
     finishAudio();
+    return;
   }
+
+  const playIndex = (index: number) => {
+    if (currentSeq !== playbackSeq) return;
+    try {
+      clearAudioHandlers(audio);
+      audio.pause();
+      audio.src = urls[index];
+      audio.defaultPlaybackRate = rate;
+      audio.playbackRate = rate;
+      audio.onended = () => {
+        if (currentSeq !== playbackSeq) return;
+        if (index + 1 < urls.length) {
+          playIndex(index + 1);
+        } else {
+          finishAudio();
+        }
+      };
+      audio.onerror = finishAudio;
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          finishAudio();
+        });
+      }
+    } catch {
+      finishAudio();
+    }
+  };
+
+  // 在 onClick 同步调用第一段 play()，满足 iOS Safari 用户手势音频解锁
+  playIndex(0);
 }
 
 /**

@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Volume2 } from 'lucide-react';
-import type { WordItem } from '../types/vocab';
+import { ExternalLink, Pencil, Plus, Trash2, Volume2, X } from 'lucide-react';
+import type { WordItem, WordMeaning } from '../types/vocab';
 
 interface FlashCardProps {
   word: WordItem;
+  customMeanings?: WordMeaning[];
   flipped: boolean;
   onFlip: () => void;
+  onSaveCustomMeanings?: (meanings: WordMeaning[] | undefined) => void;
   onSpeakWord: (onEnd?: () => void) => void;
   onSpeakExample: (sentence: string, onEnd?: () => void) => void;
 }
 
 export function FlashCard({
   word,
+  customMeanings,
   flipped,
   onFlip,
+  onSaveCustomMeanings,
   onSpeakWord,
   onSpeakExample,
 }: FlashCardProps) {
@@ -21,12 +25,76 @@ export function FlashCard({
   const [playingExampleIdx, setPlayingExampleIdx] = useState<number | null>(
     null,
   );
+  const [editingOpen, setEditingOpen] = useState(false);
+  const [draftMeanings, setDraftMeanings] = useState<WordMeaning[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
 
-  // 切换卡片或翻面时清理局部播放高亮态
+  const isCustom = Boolean(customMeanings && customMeanings.length > 0);
+  const displayMeanings = isCustom ? customMeanings! : word.meanings;
+  const cambridgeUrl = `https://dictionary.cambridge.org/dictionary/english-chinese-simplified/${encodeURIComponent(word.word.trim())}`;
+
+  // 切换卡片或翻面时清理局部播放高亮态与编辑弹窗
   useEffect(() => {
     setPlayingWord(false);
     setPlayingExampleIdx(null);
+    setEditingOpen(false);
+    setEditError(null);
   }, [word.id, flipped]);
+
+  const openMeaningEditor = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const source =
+      displayMeanings.length > 0
+        ? displayMeanings.map((m) => ({ pos: m.pos, cn: m.cn }))
+        : [{ pos: '', cn: '' }];
+    setDraftMeanings(source);
+    setEditError(null);
+    setEditingOpen(true);
+  };
+
+  const handleDraftChange = (
+    index: number,
+    field: 'pos' | 'cn',
+    value: string,
+  ) => {
+    setDraftMeanings((prev) =>
+      prev.map((item, idx) =>
+        idx === index ? { ...item, [field]: value } : item,
+      ),
+    );
+    if (editError) setEditError(null);
+  };
+
+  const handleAddDraftRow = () => {
+    setDraftMeanings((prev) => [...prev, { pos: '', cn: '' }]);
+  };
+
+  const handleRemoveDraftRow = (index: number) => {
+    setDraftMeanings((prev) => {
+      if (prev.length <= 1) return [{ pos: '', cn: '' }];
+      return prev.filter((_, idx) => idx !== index);
+    });
+  };
+
+  const handleSaveDraft = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = draftMeanings
+      .map((m) => ({ pos: m.pos.trim(), cn: m.cn.trim() }))
+      .filter((m) => m.cn.length > 0);
+    if (cleaned.length === 0) {
+      setEditError('请至少填写一条中文释义');
+      return;
+    }
+    onSaveCustomMeanings?.(cleaned);
+    setEditingOpen(false);
+    setEditError(null);
+  };
+
+  const handleResetDefault = () => {
+    onSaveCustomMeanings?.(undefined);
+    setEditingOpen(false);
+    setEditError(null);
+  };
 
   const examplesToShow = word.examples.slice(0, 2);
   const hasContext = Boolean(word.source.trim() || word.note.trim());
@@ -140,8 +208,47 @@ export function FlashCard({
 
       {/* 核心释义区 */}
       <div className="mt-4 space-y-2.5">
-        {word.meanings.length > 0 ? (
-          word.meanings.map((meaning, idx) => (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              核心释义
+            </span>
+            {isCustom ? (
+              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-300">
+                已自定义
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <a
+              href={cambridgeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`在剑桥词典中查询 ${word.word}`}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 active:bg-slate-100 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-300 dark:active:bg-slate-700 select-none touch-manipulation"
+            >
+              <ExternalLink className="h-3 w-3" />
+              <span>查词典</span>
+            </a>
+
+            {onSaveCustomMeanings ? (
+              <button
+                type="button"
+                aria-label="编辑中文释义"
+                onClick={openMeaningEditor}
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 active:bg-indigo-50 active:text-indigo-600 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-300 dark:active:bg-indigo-950/70 dark:active:text-indigo-300 select-none touch-manipulation"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>编辑</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {displayMeanings.length > 0 ? (
+          displayMeanings.map((meaning, idx) => (
             <div key={idx} className="flex items-baseline gap-2.5">
               {meaning.pos ? (
                 <span className="inline-block shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -232,6 +339,119 @@ export function FlashCard({
               {word.note.trim()}
             </p>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* 随手改释义轻量弹窗 */}
+      {editingOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/50 px-4 pt-16 backdrop-blur-[2px]"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveDraft}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-bold text-slate-900 dark:text-slate-50">
+                  修改释义 · {word.word}
+                </h3>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  仅保存在本地，支持随 JSON 备份一起导出恢复
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={() => setEditingOpen(false)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 active:bg-slate-100 dark:active:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[45dvh] space-y-2.5 overflow-y-auto pr-0.5">
+              {draftMeanings.map((item, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={item.pos}
+                    onChange={(e) =>
+                      handleDraftChange(idx, 'pos', e.target.value)
+                    }
+                    placeholder="词性"
+                    className="w-16 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    value={item.cn}
+                    onChange={(e) =>
+                      handleDraftChange(idx, 'cn', e.target.value)
+                    }
+                    placeholder="输入中文释义（如：放弃；抛弃）"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100"
+                  />
+                  <button
+                    type="button"
+                    aria-label="删除该条释义"
+                    onClick={() => handleRemoveDraftRow(idx)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 active:bg-rose-50 active:text-rose-600 dark:active:bg-rose-950/60"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAddDraftRow}
+              className="mt-2.5 inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium text-indigo-600 active:bg-indigo-50 dark:text-indigo-400 dark:active:bg-indigo-950/50"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>补充一条释义</span>
+            </button>
+
+            {editError ? (
+              <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">
+                {editError}
+              </p>
+            ) : null}
+
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+              {isCustom ? (
+                <button
+                  type="button"
+                  onClick={handleResetDefault}
+                  className="rounded-xl px-2.5 py-2 text-xs font-medium text-slate-500 active:bg-slate-100 dark:text-slate-400 dark:active:bg-slate-800"
+                >
+                  恢复默认
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 active:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:active:bg-slate-800"
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white active:bg-indigo-700 dark:bg-indigo-500"
+                >
+                  保存释义
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
       ) : null}
     </div>

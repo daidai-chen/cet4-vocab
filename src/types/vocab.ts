@@ -50,6 +50,7 @@ export interface AppBackupData {
   settings: UserSettings;
   interestWords: WordItem[];               // 用户自定义的兴趣支线词条
   progressMap: Record<string, WordProgress>;
+  customMeanings?: Record<string, WordMeaning[]>; // 本地自定义释义覆盖
 }
 
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';

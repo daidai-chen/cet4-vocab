@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetSpeechForTest,
+  buildBaiduVoiceUrl,
   buildYoudaoVoiceUrl,
   sanitizeSpeechText,
   speakText,
+  splitSpeechChunks,
   stopSpeech,
 } from './speech';
 
@@ -105,6 +107,89 @@ describe('speech service (word HTML5 Audio + example native Web Speech)', () => 
     expect(buildYoudaoVoiceUrl('lock in', 'en-US')).toBe(
       'https://dict.youdao.com/dictvoice?audio=lock%20in&type=2&le=eng',
     );
+    expect(buildBaiduVoiceUrl('Hello world.', 'en-US')).toBe(
+      'https://fanyi.baidu.com/gettts?lan=en&text=Hello%20world.&spd=3&source=web',
+    );
+    expect(buildBaiduVoiceUrl('Hello world.', 'en-GB')).toBe(
+      'https://fanyi.baidu.com/gettts?lan=uk&text=Hello%20world.&spd=3&source=web',
+    );
+  });
+
+  it('uses singleton HTML5 Audio with Baidu TTS synchronously for online examples (iPhone silent mode)', () => {
+    const onEnd = vi.fn();
+
+    speakText('She asked him to leave, but he refused.', {
+      speechRate: 1.05,
+      preferredAccent: 'en-US',
+      isExample: true,
+      onEnd,
+    });
+
+    expect(MockAudio.instances).toHaveLength(1);
+    const audio = MockAudio.instances[0];
+    expect(audio.src).toBe(
+      'https://fanyi.baidu.com/gettts?lan=en&text=She%20asked%20him%20to%20leave%2C%20but%20he%20refused.&spd=3&source=web',
+    );
+    expect(audio.playbackRate).toBe(1.05);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(synthMock.speak).not.toHaveBeenCalled();
+
+    audio.onended?.();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('splits long example sentences into chunks and plays sequentially on singleton Audio', () => {
+    const longSentence =
+      'This is the first long sentence that explains the context clearly in detail. ' +
+      'Here is a second long sentence that continues the explanation for students preparing for CET4. ' +
+      'Finally we add a third sentence to exceed the chunk limit.';
+    const chunks = splitSpeechChunks(longSentence, 120);
+    expect(chunks.length).toBeGreaterThan(1);
+
+    const onEnd = vi.fn();
+    speakText(longSentence, {
+      speechRate: 1.0,
+      preferredAccent: 'en-GB',
+      isExample: true,
+      onEnd,
+    });
+
+    expect(MockAudio.instances).toHaveLength(1);
+    const audio = MockAudio.instances[0];
+    expect(audio.src).toContain('https://fanyi.baidu.com/gettts?lan=uk&text=');
+    expect(audio.play).toHaveBeenCalledTimes(1);
+
+    // Finish each chunk until onEnd fires
+    let safety = 0;
+    while (onEnd.mock.calls.length === 0 && safety < 10) {
+      audio.onended?.();
+      safety += 1;
+    }
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back synchronously to native Web Speech for examples when offline', () => {
+    online = false;
+    synthMock.paused = true;
+    const onEnd = vi.fn();
+
+    speakText('She asked him to leave, but he refused.', {
+      speechRate: 1.05,
+      preferredAccent: 'en-US',
+      isExample: true,
+      onEnd,
+    });
+
+    expect(MockAudio.instances).toHaveLength(0);
+    expect(synthMock.resume).toHaveBeenCalledTimes(1);
+    expect(synthMock.speak).toHaveBeenCalledTimes(1);
+
+    const utt = synthMock.speak.mock.calls[0][0] as MockUtterance;
+    expect(utt.text).toBe('She asked him to leave, but he refused.');
+    expect(utt.voice?.name).toBe('Samantha');
+
+    utt.onend?.();
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
   it('uses native Web Speech synchronously when preferNative is true (examples) and resumes paused synth', () => {

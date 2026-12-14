@@ -14,6 +14,7 @@ import type {
   DeckType,
   UserSettings,
   WordItem,
+  WordMeaning,
   WordProgress,
 } from '../types/vocab';
 
@@ -26,6 +27,7 @@ interface DecksPageProps {
   onChangeDeck: (deck: DeckType) => void;
   decks: Record<DeckType, WordItem[]>;
   progressMap: Record<string, WordProgress>;
+  customMeanings: Record<string, WordMeaning[]>;
   settings: UserSettings;
   onOpenAddInterest: () => void;
   onEditInterest: (word: WordItem) => void;
@@ -45,6 +47,7 @@ export function DecksPage({
   onChangeDeck,
   decks,
   progressMap,
+  customMeanings,
   settings,
   onOpenAddInterest,
   onEditInterest,
@@ -80,9 +83,10 @@ export function DecksPage({
       if (item.word.toLowerCase().includes(q)) return true;
       if (item.source.toLowerCase().includes(q)) return true;
       if (item.note.toLowerCase().includes(q)) return true;
-      return item.meanings.some((m) => m.cn.toLowerCase().includes(q));
+      const meanings = customMeanings[item.id] ?? item.meanings;
+      return meanings.some((m) => m.cn.toLowerCase().includes(q));
     });
-  }, [currentWords, progressMap, query, statusFilter]);
+  }, [currentWords, customMeanings, progressMap, query, statusFilter]);
 
   const visibleWords = useMemo(
     () => filteredWords.slice(0, visibleCount),
@@ -254,7 +258,7 @@ export function DecksPage({
                       ) : null}
                     </div>
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                      {item.meanings
+                      {(customMeanings[item.id] ?? item.meanings)
                         .map((m) => (m.pos ? `${m.pos}. ${m.cn}` : m.cn))
                         .join('；')}
                     </p>

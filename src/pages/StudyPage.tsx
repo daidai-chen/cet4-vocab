@@ -14,6 +14,7 @@ import type {
   StudyMode,
   UserSettings,
   WordItem,
+  WordMeaning,
   WordProgress,
 } from '../types/vocab';
 
@@ -23,11 +24,16 @@ interface StudyPageProps {
   initialQueue: WordItem[];
   initialReservePool: WordItem[];
   progressMap: Record<string, WordProgress>;
+  customMeanings: Record<string, WordMeaning[]>;
   settings: UserSettings;
   today: string;
   onUpdateProgress: (
     wordId: string,
     nextProgress: WordProgress | undefined,
+  ) => void;
+  onSaveCustomMeanings: (
+    wordId: string,
+    meanings: WordMeaning[] | undefined,
   ) => void;
   onExit: () => void;
 }
@@ -55,9 +61,11 @@ export function StudyPage({
   initialQueue,
   initialReservePool,
   progressMap,
+  customMeanings,
   settings,
   today,
   onUpdateProgress,
+  onSaveCustomMeanings,
   onExit,
 }: StudyPageProps) {
   const [queue, setQueue] = useState<WordItem[]>(initialQueue);
@@ -129,13 +137,13 @@ export function StudyPage({
     setUndoStack((prev) => [
       ...prev,
       {
-        queue,
-        reservePool,
+        queue: [...queue],
+        reservePool: [...reservePool],
         completedCount,
         killedCount,
         againCount,
         wordId: currentWord.id,
-        prevProgress,
+        prevProgress: prevProgress ? { ...prevProgress } : undefined,
         hadProgressUpdate: true,
       },
     ]);
@@ -168,13 +176,15 @@ export function StudyPage({
     setUndoStack((prev) => [
       ...prev,
       {
-        queue,
-        reservePool,
+        queue: [...queue],
+        reservePool: [...reservePool],
         completedCount,
         killedCount,
         againCount,
         wordId: currentWord.id,
-        prevProgress: progressMap[currentWord.id],
+        prevProgress: progressMap[currentWord.id]
+          ? { ...progressMap[currentWord.id] }
+          : undefined,
         hadProgressUpdate: false,
       },
     ]);
@@ -216,13 +226,13 @@ export function StudyPage({
     setUndoStack((prev) => [
       ...prev,
       {
-        queue,
-        reservePool,
+        queue: [...queue],
+        reservePool: [...reservePool],
         completedCount,
         killedCount,
         againCount,
         wordId: currentWord.id,
-        prevProgress,
+        prevProgress: prevProgress ? { ...prevProgress } : undefined,
         hadProgressUpdate: true,
       },
     ]);
@@ -335,19 +345,50 @@ export function StudyPage({
         <>
           <FlashCard
             word={currentWord}
+            customMeanings={customMeanings[currentWord.id]}
             flipped={flipped}
             onFlip={() => setFlipped(true)}
+            onSaveCustomMeanings={(nextMeanings) => {
+              onSaveCustomMeanings(currentWord.id, nextMeanings);
+              setToast(
+                nextMeanings ? '已保存自定义释义' : '已恢复默认词典释义',
+              );
+            }}
             onSpeakWord={(onEnd) =>
               speakText(currentWord.word, { ...settings, onEnd })
             }
             onSpeakExample={(sentence, onEnd) =>
               speakText(sentence, {
                 ...settings,
-                preferNative: true,
+                isExample: true,
                 onEnd,
               })
             }
           />
+
+          {/* 单手拇指区撤回条（翻面前后均可见，与底部评分按钮保持清晰间距防误触） */}
+          <div className="mt-2.5 mb-1 flex items-center justify-between px-1">
+            <button
+              type="button"
+              disabled={undoStack.length === 0}
+              onClick={handleUndo}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors select-none touch-manipulation ${
+                undoStack.length > 0
+                  ? 'border-indigo-200/90 bg-white text-indigo-600 shadow-sm active:bg-indigo-50 dark:border-indigo-900/70 dark:bg-slate-900 dark:text-indigo-300 dark:active:bg-indigo-950/60'
+                  : 'border-transparent bg-transparent text-slate-300 dark:text-slate-700'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>
+                撤回上一张
+                {undoStack.length > 1 ? ` (${undoStack.length})` : ''}
+              </span>
+            </button>
+            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              {flipped ? '按真实记忆程度作答' : '想不起可直接查看释义'}
+            </span>
+          </div>
+
           <RatingBar
             mode={mode}
             flipped={flipped}
@@ -398,10 +439,21 @@ export function StudyPage({
             </div>
           </div>
 
+          {undoStack.length > 0 ? (
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/80 py-3 text-sm font-semibold text-indigo-700 active:bg-indigo-100 dark:border-indigo-900/70 dark:bg-indigo-950/50 dark:text-indigo-300 select-none touch-manipulation"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>手滑点错？撤回上一张</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={handleExit}
-            className="mt-7 w-full rounded-2xl bg-indigo-600 py-3.5 text-base font-semibold text-white active:bg-indigo-700 dark:bg-indigo-500 select-none touch-manipulation"
+            className={`${undoStack.length > 0 ? 'mt-3' : 'mt-7'} w-full rounded-2xl bg-indigo-600 py-3.5 text-base font-semibold text-white active:bg-indigo-700 dark:bg-indigo-500 select-none touch-manipulation`}
           >
             返回今日学习
           </button>
