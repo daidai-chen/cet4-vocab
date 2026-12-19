@@ -7,7 +7,11 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { isSpeechSupported, speakText } from '../services/speech';
+import {
+  applyAudioSession,
+  isSpeechSupported,
+  speakText,
+} from '../services/speech';
 import { validateBackupData } from '../services/storage';
 import type {
   AppBackupData,
@@ -70,6 +74,7 @@ export function SettingsPage({
 
   const progressCount = Object.keys(progressMap).length;
   const customMeaningsCount = Object.keys(customMeanings).length;
+  const mixWithBackgroundAudio = settings.mixWithBackgroundAudio ?? true;
   const daysSinceLastExport = meta.lastExportedAt
     ? Math.floor(
         (Date.now() - new Date(meta.lastExportedAt).getTime()) /
@@ -314,6 +319,42 @@ export function SettingsPage({
             <span
               className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
                 settings.autoSpeak ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* 与背景音乐共存开关 */}
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              与背景音乐共存（听歌不打断）
+            </p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              开启后戴耳机可边听歌边背词；如需不戴耳机且开静音键外放，请关闭此项。
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={mixWithBackgroundAudio}
+            onClick={() => {
+              const nextValue = !mixWithBackgroundAudio;
+              onUpdateSettings({
+                ...settings,
+                mixWithBackgroundAudio: nextValue,
+              });
+              applyAudioSession(nextValue);
+            }}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors select-none touch-manipulation ${
+              mixWithBackgroundAudio
+                ? 'bg-indigo-600 dark:bg-indigo-500'
+                : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                mixWithBackgroundAudio ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
           </button>

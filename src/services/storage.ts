@@ -132,6 +132,10 @@ function normalizeSettings(raw: Partial<UserSettings> | undefined): UserSettings
     raw?.preferredAccent === 'en-GB' || raw?.preferredAccent === 'en-US'
       ? raw.preferredAccent
       : DEFAULT_SETTINGS.preferredAccent;
+  const mixWithBackgroundAudio =
+    typeof raw?.mixWithBackgroundAudio === 'boolean'
+      ? raw.mixWithBackgroundAudio
+      : DEFAULT_SETTINGS.mixWithBackgroundAudio ?? true;
 
   return {
     dailyNewLimit,
@@ -139,6 +143,7 @@ function normalizeSettings(raw: Partial<UserSettings> | undefined): UserSettings
     autoSpeak,
     speechRate,
     preferredAccent,
+    mixWithBackgroundAudio,
   };
 }
 

@@ -42,6 +42,7 @@ export interface UserSettings {
   autoSpeak: boolean;                 // 正面自动朗读开关，默认 true
   speechRate: number;                 // 语速 0.7 ~ 1.3，默认 1.0
   preferredAccent: 'en-US' | 'en-GB'; // 默认 'en-US'
+  mixWithBackgroundAudio?: boolean;   // 与背景音乐共存（听歌不打断），默认 true
 }
 
 export interface AppBackupData {
@@ -69,4 +70,5 @@ export const DEFAULT_SETTINGS: UserSettings = {
   autoSpeak: true,
   speechRate: 1.0,
   preferredAccent: 'en-US',
+  mixWithBackgroundAudio: true,
 };

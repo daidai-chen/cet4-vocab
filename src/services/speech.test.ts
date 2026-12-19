@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetSpeechForTest,
+  applyAudioSession,
   buildBaiduVoiceUrl,
   buildYoudaoVoiceUrl,
   sanitizeSpeechText,
@@ -272,5 +273,94 @@ describe('speech service (word HTML5 Audio + example native Web Speech)', () => 
     expect(MockAudio.instances[0].pause).toHaveBeenCalledTimes(2);
     expect(synthMock.cancel).toHaveBeenCalledTimes(1);
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('sets navigator.audioSession.type safely via applyAudioSession()', () => {
+    const audioSession = { type: 'auto' };
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      audioSession,
+    });
+
+    applyAudioSession(true);
+    expect(audioSession.type).toBe('ambient');
+
+    applyAudioSession(false);
+    expect(audioSession.type).toBe('playback');
+
+    // Ignores setter errors in restricted environments
+    const throwingSession = {
+      set type(_value: string) {
+        throw new Error('NotAllowedError');
+      },
+      get type() {
+        return 'auto';
+      },
+    };
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      audioSession: throwingSession,
+    });
+    expect(() => applyAudioSession(true)).not.toThrow();
+
+    // Safely no-ops when audioSession is absent
+    vi.stubGlobal('navigator', { onLine: true });
+    expect(() => applyAudioSession(false)).not.toThrow();
+  });
+
+  it('applies audioSession type immediately before every HTML5 Audio play() call', () => {
+    const events: string[] = [];
+    const audioSession = {
+      _type: 'auto',
+      get type() {
+        return this._type;
+      },
+      set type(value: string) {
+        this._type = value;
+        events.push(`session:${value}`);
+      },
+    };
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      audioSession,
+    });
+
+    // First call defaults to ambient (mixWithBackgroundAudio omitted)
+    speakText('hello', { speechRate: 1.0, preferredAccent: 'en-US' });
+    const audio = MockAudio.instances[0];
+    expect(events).toEqual(['session:ambient']);
+    expect(audioSession.type).toBe('ambient');
+
+    // Record order for play() vs session update on subsequent multi-chunk playback
+    audio.play.mockImplementation(() => {
+      events.push(`play:${audioSession.type}`);
+      return Promise.resolve();
+    });
+
+    const onEnd = vi.fn();
+    const longSentence =
+      'This is the first long sentence that explains the context clearly in detail. ' +
+      'Here is a second long sentence that continues the explanation for students preparing for CET4. ' +
+      'Finally we add a third sentence to exceed the chunk limit.';
+    events.length = 0;
+    speakText(longSentence, {
+      speechRate: 1.0,
+      preferredAccent: 'en-US',
+      mixWithBackgroundAudio: false,
+      isExample: true,
+      onEnd,
+    });
+
+    let safety = 0;
+    while (onEnd.mock.calls.length === 0 && safety < 10) {
+      audio.onended?.();
+      safety += 1;
+    }
+
+    expect(events.length).toBeGreaterThanOrEqual(4);
+    expect(events[0]).toBe('session:playback');
+    expect(events[1]).toBe('play:playback');
+    expect(events[2]).toBe('session:playback');
+    expect(events[3]).toBe('play:playback');
   });
 });

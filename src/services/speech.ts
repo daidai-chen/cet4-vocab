@@ -24,7 +24,7 @@ const PREFERRED_VOICE_NAMES: Record<'en-US' | 'en-GB', string[]> = {
 
 export type SpeechOptions = Pick<
   UserSettings,
-  'speechRate' | 'preferredAccent'
+  'speechRate' | 'preferredAccent' | 'mixWithBackgroundAudio'
 > & {
   /** 为 true 时走百度语音在线接口（单例 HTML5 Audio，兼容 iPhone 静音模式） */
   isExample?: boolean;
@@ -62,6 +62,23 @@ function flushActiveOnEnd(): void {
   const cb = activeOnEnd;
   activeOnEnd = null;
   cb?.();
+}
+
+/**
+ * 配置 Safari Audio Session 类型：
+ * - ambient：与后台音乐混音共存（戴耳机听歌不被打断）
+ * - playback：独占音频通道（可穿透 iPhone 物理静音键外放）
+ */
+export function applyAudioSession(mixWithBackgroundAudio: boolean): void {
+  if (typeof navigator === 'undefined') return;
+  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  if (nav.audioSession) {
+    try {
+      nav.audioSession.type = mixWithBackgroundAudio ? 'ambient' : 'playback';
+    } catch {
+      // 忽略不支持或受限环境的报错
+    }
+  }
 }
 
 /**
@@ -396,6 +413,7 @@ export function speakText(text: string, options: SpeechOptions): void {
       };
       audio.onerror = finishAudio;
 
+      applyAudioSession(options.mixWithBackgroundAudio ?? true);
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(() => {

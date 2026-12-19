@@ -7,7 +7,11 @@ import { HomePage } from './pages/HomePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StudyPage } from './pages/StudyPage';
 import { loadCet4Deck, mergeDecks } from './services/deckLoader';
-import { initSpeechVoices, speakText } from './services/speech';
+import {
+  applyAudioSession,
+  initSpeechVoices,
+  speakText,
+} from './services/speech';
 import { storage } from './services/storage';
 import {
   DEFAULT_SETTINGS,
@@ -76,6 +80,7 @@ export default function App() {
       ]);
       if (cancelled) return;
 
+      applyAudioSession(backupData.settings.mixWithBackgroundAudio ?? true);
       setSettings(backupData.settings);
       setInterestWords(backupData.interestWords);
       setProgressMap(backupData.progressMap);
@@ -242,6 +247,7 @@ export default function App() {
 
   const handleImportBackup = useCallback(async (data: AppBackupData) => {
     await storage.importBackupData(data);
+    applyAudioSession(data.settings.mixWithBackgroundAudio ?? true);
     setSettings(data.settings);
     setInterestWords(data.interestWords);
     setProgressMap(data.progressMap);
